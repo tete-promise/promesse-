@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Sam & Helena - Jungle Survival</title>
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; background:black;}
+#hud{
+position:absolute; top:10px; left:10px;
+background:rgba(0,0,0,0.6);
+color:white; padding:15px; border-radius:10px;
+}
+#map{
+position:absolute; bottom:10px; right:10px;
+width:200px; height:200px;
+background:rgba(0,0,0,0.8);
+border:2px solid white;
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+<h2>🌴 Jungle Escape</h2>
+Health: <span id="health">100</span><br>
+Score: <span id="score">0</span><br>
+Location: <span id="location">Deep Jungle</span><br>
+Controls: WASD Move | SPACE Shoot
+</div>
+
+<canvas id="map"></canvas>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b3d0b);
+
+// Camera
+const camera = new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,0.1,1000);
+camera.position.set(0,5,15);
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Lights
+const light = new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
+
+// Ground
+const ground = new THREE.Mesh(
+new THREE.PlaneGeometry(300,300),
+new THREE.MeshLambertMaterial({color:0x1f5f1f})
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+// Player (Sam)
+const player = new THREE.Mesh(
+new THREE.BoxGeometry(2,4,2),
+new THREE.MeshLambertMaterial({color:0x2244ff})
+);
+player.position.y = 2;
+scene.add(player);
+
+// Helena companion
+const helena = new THREE.Mesh(
+new THREE.BoxGeometry(2,4,2),
+new THREE.MeshLambertMaterial({color:0xff66cc})
+);
+helena.position.set(5,2,5);
+scene.add(helena);
+
+// Trees
+function createTree(x,z){
+const trunk = new THREE.Mesh(
+new THREE.CylinderGeometry(0.5,0.5,6),
+new THREE.MeshLambertMaterial({color:0x8b4513})
+);
+trunk.position.set(x,3,z);
+scene.add(trunk);
+
+const leaves = new THREE.Mesh(
+new THREE.SphereGeometry(4),
+new THREE.MeshLambertMaterial({color:0x004d00})
+);
+leaves.position.set(x,8,z);
+scene.add(leaves);
+}
+for(let i=0;i<40;i++){
+createTree(Math.random()*200-100,Math.random()*200-100);
+}
+
+// Enemies (AI animals)
+const enemies=[];
+function createEnemy(x,z){
+const enemy=new THREE.Mesh(
+new THREE.BoxGeometry(4,2,6),
+new THREE.MeshLambertMaterial({color:0xff8800})
+);
+enemy.position.set(x,1,z);
+scene.add(enemy);
+enemies.push(enemy);
+}
+createEnemy(20,-40);
+createEnemy(-30,-60);
+createEnemy(50,-80);
+
+// Shooting bullets
+const bullets=[];
+function shoot(){
+const bullet=new THREE.Mesh(
+new THREE.SphereGeometry(0.5),
+new THREE.MeshBasicMaterial({color:0xffff00})
+);
+bullet.position.copy(player.position);
+scene.add(bullet);
+bullets.push(bullet);
+}
+
+// Rain system
+const rainGeo = new THREE.BufferGeometry();
+const rainCount=1000;
+const positions=[];
+for(let i=0;i<rainCount;i++){
+positions.push(Math.random()*400-200);
+positions.push(Math.random()*200);
+positions.push(Math.random()*400-200);
+}
+rainGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+const rain = new THREE.Points(
+rainGeo,
+new THREE.PointsMaterial({color:0xaaaaaa,size:0.5})
+);
+scene.add(rain);
+
+// Game variables
+let health=100;
+let score=0;
+
+// Controls
+document.addEventListener("keydown",e=>{
+if(e.key==="w") player.position.z-=3;
+if(e.key==="s") player.position.z+=3;
+if(e.key==="a") player.position.x-=3;
+if(e.key==="d") player.position.x+=3;
+if(e.code==="Space") shoot();
+});
+
+// AI Movement
+function moveEnemies(){
+enemies.forEach(enemy=>{
+enemy.position.x += (player.position.x-enemy.position.x)*0.01;
+enemy.position.z += (player.position.z-enemy.position.z)*0.01;
+});
+}
+
+// Collision
+function checkCollisions(){
+enemies.forEach((enemy,index)=>{
+if(player.position.distanceTo(enemy.position)<5){
+health-=1;
+document.getElementById("health").innerText=health;
+if(health<=0){
+alert("Game Over!");
+location.reload();
+}
+}
+bullets.forEach((bullet,bIndex)=>{
+if(bullet.position.distanceTo(enemy.position)<4){
+scene.remove(enemy);
+scene.remove(bullet);
+enemies.splice(index,1);
+bullets.splice(bIndex,1);
+score+=10;
+document.getElementById("score").innerText=score;
+}
+});
+});
+}
+
+// Bullet movement
+function updateBullets(){
+bullets.forEach(bullet=>{
+bullet.position.z-=5;
+});
+}
+
+// Helena follows player
+function helenaFollow(){
+helena.position.x += (player.position.x-helena.position.x)*0.02;
+helena.position.z += (player.position.z-helena.position.z)*0.02;
+}
+
+// Rain falling
+function updateRain(){
+rain.geometry.attributes.position.array.forEach((v,i)=>{
+if(i%3===1){
+rain.geometry.attributes.position.array[i]-=1;
+if(rain.geometry.attributes.position.array[i]<0)
+rain.geometry.attributes.position.array[i]=200;
+}
+});
+rain.geometry.attributes.position.needsUpdate=true;
+}
+
+// Location system
+function updateLocation(){
+let loc="Deep Jungle";
+if(player.position.z<-100) loc="River Zone";
+if(player.position.x>100) loc="Mountain Edge";
+document.getElementById("location").innerText=loc;
+}
+
+// Mini Map
+const mapCanvas=document.getElementById("map");
+const ctx=mapCanvas.getContext("2d");
+function drawMap(){
+ctx.clearRect(0,0,200,200);
+ctx.fillStyle="green";
+ctx.fillRect(0,0,200,200);
+
+ctx.fillStyle="blue";
+ctx.fillRect(player.position.x/3+100,player.position.z/3+100,5,5);
+
+ctx.fillStyle="red";
+enemies.forEach(enemy=>{
+ctx.fillRect(enemy.position.x/3+100,enemy.position.z/3+100,5,5);
+});
+}
+
+// Background music
+const audio = new Audio("https://cdn.pixabay.com/audio/2022/03/15/audio_115b9b5c69.mp3");
+audio.loop=true;
+audio.volume=0.3;
+audio.play();
+
+// Animation loop
+function animate(){
+requestAnimationFrame(animate);
+
+camera.position.x=player.position.x;
+camera.position.z=player.position.z+20;
+camera.lookAt(player.position);
+
+moveEnemies();
+updateBullets();
+helenaFollow();
+updateRain();
+checkCollisions();
+updateLocation();
+drawMap();
+
+renderer.render(scene,camera);
+}
+animate();
+
+</script>
+</body>
+</html>
